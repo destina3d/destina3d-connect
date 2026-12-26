@@ -1,0 +1,178 @@
+#!/usr/bin/env node
+import { createServer } from "node:http";
+import { randomBytes } from "node:crypto";
+import { createInterface } from "node:readline";
+import { mkdir, readFile, writeFile, rename, rm } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+const studio = "http://localhost:3000";
+const dir = join(homedir(), ".destina3d-connect");
+const session = join(dir, "session.json");
+
+async function login() {
+  const nonce = randomBytes(24).toString("hex");
+  const server = createServer(async (req, res) => {
+    const port = server.address()?.port;
+    if (
+      req.headers.origin !== studio ||
+      req.headers.host !== "127.0.0.1:" + port ||
+      req.url !== "/approve"
+    ) {
+      res.writeHead(403).end();
+      return;
+    }
+    res.setHeader("Access-Control-Allow-Origin", studio);
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+    res.setHeader("Access-Control-Allow-Methods", "POST");
+    res.setHeader("Cache-Control", "no-store");
+    if (req.method === "GET") {
+      res.writeHead(200, { "Content-Type": "text/plain" }).end(nonce);
+      return;
+    }
+    if (req.method === "OPTIONS") {
+      res.writeHead(204).end();
+      return;
+    }
+    if (
+      req.method !== "POST" ||
+      req.headers["content-type"] !== "application/json"
+    ) {
+      res.writeHead(400).end();
+      return;
+    }
+    try {
+      let body = "";
+      for await (const chunk of req) {
+        body += chunk;
+        if (body.length > 512) throw Error();
+      }
+      const data = JSON.parse(body);
+      if (
+        data.nonce !== nonce ||
+        typeof data.token !== "string" ||
+        !/^[a-f0-9]{64}$/.test(data.token) ||
+        !server.listening
+      )
+        throw Error();
+      server.close();
+      await mkdir(dir, { recursive: true, mode: 0o700 });
+      const temp = session + "." + randomBytes(10).toString("hex");
+      await writeFile(
+        temp,
+        JSON.stringify({ token: data.token, expires: Date.now() + 600000 }),
+        { mode: 0o600, flag: "wx" },
+      );
+      await rename(temp, session);
+      res.writeHead(204, { Connection: "close" }).end();
+      console.log("Connected. You can now claim a game.");
+    } catch {
+      res.writeHead(400).end();
+      if (!server.listening) process.exitCode = 1;
+    }
+  });
+  server.listen(0, "127.0.0.1", () => {
+    console.log("Open this link in your signed-in browser within 3 minutes:");
+    console.log(
+      studio +
+        "/studio?tab=connections#pair=" +
+        server.address().port +
+        "." +
+        nonce,
+    );
+  });
+  setTimeout(() => {
+    if (server.listening) {
+      server.close();
+      server.closeAllConnections();
+      console.error("Approval timed out. Run login again.");
+      process.exitCode = 1;
+    }
+  }, 180000).unref();
+}
+
+async function forward(message) {
+  const local = !process.env.DESTINA3D_MCP_URL;
+  const url = new URL(local ? studio + "/mcp" : process.env.DESTINA3D_MCP_URL);
+  if (
+    !local &&
+    (url.protocol !== "https:" ||
+      url.username ||
+      url.password ||
+      url.pathname !== "/mcp" ||
+      url.search ||
+      url.hash)
+  )
+    throw Error();
+  let token = process.env.DESTINA3D_TOKEN;
+  if (local && !token) {
+    const saved = JSON.parse(await readFile(session, "utf8"));
+    if (saved.expires > Date.now()) token = saved.token;
+  }
+  if (!token) throw Error();
+  const response = await fetch(url, {
+    method: "POST",
+    redirect: "error",
+    signal: AbortSignal.timeout(30000),
+    headers: {
+      Authorization: "Bearer " + token,
+      Accept: "application/json, text/event-stream",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(message),
+  });
+  if (!response.ok) throw Error();
+  if (response.status !== 202 && message.id !== undefined)
+    return await response.json();
+}
+
+async function serve() {
+  for await (const line of createInterface({
+    input: process.stdin,
+    crlfDelay: Infinity,
+  })) {
+    let request;
+    try {
+      request = JSON.parse(line);
+      if (
+        !request ||
+        request.jsonrpc !== "2.0" ||
+        typeof request.method !== "string"
+      )
+        throw Error();
+      const result = await forward(request);
+      if (result) console.log(JSON.stringify(result));
+    } catch {
+      if (request?.id !== undefined)
+        console.log(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: request.id,
+            error: {
+              code: -32000,
+              message:
+                "Check the Destina3D connection and run login again if access expired.",
+            },
+          }),
+        );
+    }
+  }
+}
+switch (process.argv[2]) {
+  case "login":
+    await login();
+    break;
+  case "logout":
+    await rm(session, { force: true });
+    console.log(
+      "Local session removed. Revoke access in Studio → Connections.",
+    );
+    break;
+  case undefined:
+  case "stdio":
+    await serve();
+    break;
+  default:
+    console.error("destina3d-connect [login|stdio|logout]");
+    process.exitCode = 1;
+}
