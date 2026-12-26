@@ -151,7 +151,7 @@ async function serve() {
             error: {
               code: -32000,
               message:
-                "Check the Destina3D connection and run login again if access expired.",
+                "Check the Destina 3D connection and run login again if access expired.",
             },
           }),
         );
