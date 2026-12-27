@@ -11,3 +11,18 @@ Local access expires in ten minutes. Run login again to renew. Disconnect in Stu
 For a configured hosted pilot, supply DESTINA3D_MCP_URL (the trusted HTTPS /mcp endpoint) and DESTINA3D_TOKEN through the client’s secure environment. Hosted OAuth token acquisition and renewal are external to this pilot. Never supply these values from a game project.
 
 Run `node --test` to check the bridge. No registry release or hosted service is included.
+
+## Release environments
+
+Keep main current, promote tested commits to staging, and reserve production for an approved live release. Use a separate user-level MCP registration for each environment. Set DESTINA3D_MODE on both login and stdio.
+
+- local defaults to localhost on port 3000 and uses session.json.
+- staging uses https://staging.destina3d.com and staging-session.json. Sign into Studio through the tester gate before starting login. Allow the browser to reach the loopback listener when prompted. Grants expire after ten minutes. The Studio download pins staging.
+- production reserves https://destina3d.com/mcp and requires a dedicated externally issued DESTINA3D_TOKEN. Leave disabled until production OAuth and domain cutover are ready. Arbitrary endpoints are rejected.
+
+To refresh the app's staging download, run the following from a reviewed Connect checkout and commit the resulting file with the app release.
+
+```sh
+sed 's/^const pinnedMode = null;$/const pinnedMode = "staging";/' destina3d-connect.mjs > ../destina3d/vendor/destina3d-connect.mjs
+grep -q '^const pinnedMode = "staging";$' ../destina3d/vendor/destina3d-connect.mjs
+```

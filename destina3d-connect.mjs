@@ -6,11 +6,27 @@ import { mkdir, readFile, writeFile, rename, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-const studio = "http://localhost:3000";
+const pinnedMode = null;
+const mode =
+  pinnedMode ??
+  process.env.DESTINA3D_MODE ??
+  (process.env.DESTINA3D_MCP_URL ? "production" : "local");
+const origins = {
+  local: "http://localhost:3000",
+  staging: "https://staging.destina3d.com",
+  production: "https://destina3d.com",
+};
+if (!Object.hasOwn(origins, mode)) throw Error("Invalid DESTINA3D_MODE");
+const studio = origins[mode];
 const dir = join(homedir(), ".destina3d-connect");
-const session = join(dir, "session.json");
+const session = join(
+  dir,
+  mode === "local" ? "session.json" : mode + "-session.json",
+);
 
 async function login() {
+  if (mode === "production")
+    throw Error("Configure production OAuth in your MCP client.");
   const nonce = randomBytes(24).toString("hex");
   const server = createServer(async (req, res) => {
     const port = server.address()?.port;
@@ -23,6 +39,7 @@ async function login() {
       return;
     }
     res.setHeader("Access-Control-Allow-Origin", studio);
+    res.setHeader("Access-Control-Allow-Private-Network", "true");
     res.setHeader("Access-Control-Allow-Headers", "Content-Type");
     res.setHeader("Access-Control-Allow-Methods", "POST");
     res.setHeader("Cache-Control", "no-store");
@@ -92,19 +109,14 @@ async function login() {
 }
 
 async function forward(message) {
-  const local = !process.env.DESTINA3D_MCP_URL;
-  const url = new URL(local ? studio + "/mcp" : process.env.DESTINA3D_MCP_URL);
+  const local = mode !== "production";
   if (
-    !local &&
-    (url.protocol !== "https:" ||
-      url.username ||
-      url.password ||
-      url.pathname !== "/mcp" ||
-      url.search ||
-      url.hash)
+    process.env.DESTINA3D_MCP_URL &&
+    process.env.DESTINA3D_MCP_URL !== studio + "/mcp"
   )
     throw Error();
-  let token = process.env.DESTINA3D_TOKEN;
+  const url = new URL(studio + "/mcp");
+  let token = local ? undefined : process.env.DESTINA3D_TOKEN;
   if (local && !token) {
     const saved = JSON.parse(await readFile(session, "utf8"));
     if (saved.expires > Date.now()) token = saved.token;

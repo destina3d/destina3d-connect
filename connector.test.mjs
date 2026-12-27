@@ -7,48 +7,59 @@ import { join } from "node:path";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
 const script = "destina3d-connect.mjs";
-test(
-  "pair only with the local Studio and the current approval link",
-  { timeout: 10000 },
-  async (t) => {
-    const home = await mkdtemp(join(tmpdir(), "destina-test-"));
-    const env = { HOME: home, USERPROFILE: home };
-    const cli = spawn(process.execPath, [script, "login"], { env });
-    t.after(async () => {
-      cli.kill();
-      await rm(home, { recursive: true, force: true });
-    });
-    const exit = once(cli, "exit");
-    const lines = createInterface({ input: cli.stdout })[
-      Symbol.asyncIterator
-    ]();
-    await lines.next();
-    const link = new URL((await lines.next()).value);
-    const [port, nonce] = link.hash.slice(6).split(".");
-    const ready = await fetch("http://127.0.0.1:" + port + "/approve", {
-      headers: { origin: link.origin },
-    });
-    assert.equal(await ready.text(), nonce);
-    const send = (origin, code) =>
-      fetch("http://127.0.0.1:" + port + "/approve", {
-        method: "POST",
-        headers: { origin, "Content-Type": "application/json" },
-        body: JSON.stringify({ nonce: code, token: "f".repeat(64) }),
+for (const mode of ["local", "staging"])
+  test(
+    "pair only with the selected Studio in " + mode,
+    { timeout: 10000 },
+    async (t) => {
+      const home = await mkdtemp(join(tmpdir(), "destina-test-"));
+      const env = { DESTINA3D_MODE: mode, HOME: home, USERPROFILE: home };
+      const cli = spawn(process.execPath, [script, "login"], { env });
+      t.after(async () => {
+        cli.kill();
+        await rm(home, { recursive: true, force: true });
       });
-    assert.equal((await send("https://example.org", nonce)).status, 403);
-    assert.equal((await send(link.origin, "wrong")).status, 400);
-    assert.equal((await send(link.origin, nonce)).status, 204);
-    assert.equal((await exit)[0], 0);
-    const path = join(home, ".destina3d-connect", "session.json");
-    if (process.platform !== "win32")
-      assert.equal((await stat(path)).mode & 0o777, 0o600);
-    assert.equal(
-      spawnSync(process.execPath, [script, "logout"], { env }).status,
-      0,
-    );
-    await assert.rejects(stat(path), { code: "ENOENT" });
-  },
-);
+      const exit = once(cli, "exit");
+      const lines = createInterface({ input: cli.stdout })[
+        Symbol.asyncIterator
+      ]();
+      await lines.next();
+      const link = new URL((await lines.next()).value);
+      assert.equal(
+        link.origin,
+        mode === "local"
+          ? "http://localhost:3000"
+          : "https://staging.destina3d.com",
+      );
+      const [port, nonce] = link.hash.slice(6).split(".");
+      const ready = await fetch("http://127.0.0.1:" + port + "/approve", {
+        headers: { origin: link.origin },
+      });
+      assert.equal(await ready.text(), nonce);
+      const send = (origin, code) =>
+        fetch("http://127.0.0.1:" + port + "/approve", {
+          method: "POST",
+          headers: { origin, "Content-Type": "application/json" },
+          body: JSON.stringify({ nonce: code, token: "f".repeat(64) }),
+        });
+      assert.equal((await send("https://example.org", nonce)).status, 403);
+      assert.equal((await send(link.origin, "wrong")).status, 400);
+      assert.equal((await send(link.origin, nonce)).status, 204);
+      assert.equal((await exit)[0], 0);
+      const path = join(
+        home,
+        ".destina3d-connect",
+        mode === "local" ? "session.json" : "staging-session.json",
+      );
+      if (process.platform !== "win32")
+        assert.equal((await stat(path)).mode & 0o777, 0o600);
+      assert.equal(
+        spawnSync(process.execPath, [script, "logout"], { env }).status,
+        0,
+      );
+      await assert.rejects(stat(path), { code: "ENOENT" });
+    },
+  );
 test("reject insecure remote targets and keep secrets out of errors", () => {
   const input =
     JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) + "\n";
