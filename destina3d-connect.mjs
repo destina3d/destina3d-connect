@@ -82,7 +82,7 @@ async function login() {
       );
       await rename(temp, session);
       res.writeHead(204, { Connection: "close" }).end();
-      console.log("Connected. You can now claim a game.");
+      console.log("Connected. Reconnect your assistant to see the tools you approved.");
     } catch {
       res.writeHead(400).end();
       if (!server.listening) process.exitCode = 1;

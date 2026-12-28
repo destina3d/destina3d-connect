@@ -26,3 +26,5 @@ To refresh the app's staging download, run the following from a reviewed Connect
 sed 's/^const pinnedMode = null;$/const pinnedMode = "staging";/' destina3d-connect.mjs > ../destina3d/vendor/destina3d-connect.mjs
 grep -q '^const pinnedMode = "staging";$' ../destina3d/vendor/destina3d-connect.mjs
 ```
+
+On staging, create a creator profile first. Download the staging client from Studio → Connections and run login. Select the optional submission permission during approval. Reconnect the assistant, provide your hosted HTTPS Play URL and ask it to prepare a listing. Review every field and confirm your rights and evidence before submitting. A pending submission awaits editorial approval. Use Studio history after the ten-minute session ends. Connect sends listing text, not game builds.
