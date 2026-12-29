@@ -1,30 +1,29 @@
 # Destina 3D Connect
 
-This standalone Node 22+ connector carries MCP messages between an assistant and Destina 3D. It has no dependencies and does not scan your files. Your coding assistant checks the current game folder with your permission.
+Open your game in a coding assistant and paste this prompt.
 
-1. Keep destina3d-connect.mjs outside all game repositories. Register it in your assistant's **user** MCP settings as a stdio server named destina3d. Set the command to node and pass the absolute path to the file as the only argument.
-2. For local testing, sign in at http://localhost:3000/studio?tab=connections. Run `node destina3d-connect.mjs login`, open the printed link and approve on this computer. Keep the process running until approved. The link lasts three minutes.
-3. Start or reconnect the assistant and ask it to claim the exact Destina 3D game slug from the game folder, for example `sunskip-local-test`. The assistant calls `resolve_game` with the slug and uses the returned slug, game ID and base version for submission. Confirm the public name, role and matches before submission.
+> Use https://github.com/destina3d/destina3d-connect to publish this game to Destina 3D. Follow AGENTS.md, prepare the covers and listing, and show me everything before submitting.
 
-Local access expires in ten minutes. Run login again to renew. Disconnect in Studio to revoke access and use `node destina3d-connect.mjs logout` to remove the local session under ~/.destina3d-connect. Keep that file private. Do not paste credentials in chat.
+**Early access uses staging.** The repository is public. The preview still requires tester access. You need a playable HTTPS URL and an assistant that can run Node.js 22+ on the same computer as your browser. A chat session without local commands or access to your game cannot complete pairing from a link alone.
 
-For a configured hosted pilot, supply DESTINA3D_MCP_URL (the trusted HTTPS /mcp endpoint) and DESTINA3D_TOKEN through the client’s secure environment. Hosted OAuth token acquisition and renewal are external to this pilot. Never supply these values from a game project.
+1. The assistant runs Connect and gives you a temporary link. Open it on that computer, enter the tester password privately if asked and sign in with GitHub. First sign-in creates your account. If the preview drops the link, reopen it after sign-in.
+2. Enable submissions, complete your public profile if prompted and approve access. If the preview requires a separate profile, save it [here](https://staging.destina3d.com/studio?tab=profile) and reopen the link. The browser may ask to reach your local network.
+3. Review the listing, game URL, artwork and rights with your assistant. Confirm the exact version to send for editorial review. [Studio history](https://staging.destina3d.com/studio?tab=history) tracks the decision. Staging submissions stay on staging. Your game stays on its own host.
 
-Run `node --test` to check the bridge. No registry release or hosted service is included.
+## Assistant setup
 
-## Release environments
+Read [AGENTS.md](AGENTS.md) for the complete workflow. The bridge uses Node built-ins. No global install, database connection or MCP registration is needed. Optional local cover export uses Sharp.
 
-Keep main current, promote tested commits to staging, and reserve production for an approved live release. Use a separate user-level MCP registration for each environment. Set DESTINA3D_MODE on both login and stdio.
+For persistent MCP integration, register a user-level stdio server named destina3d with command node and the absolute path to destina3d-connect.mjs. Run login separately and refresh tools after approval. For an existing listing, ask to claim the exact slug and follow the resolve_game and submit_game_claim tool descriptions.
 
-- local defaults to localhost on port 3000 and uses session.json.
-- staging uses https://staging.destina3d.com and staging-session.json. Sign into Studio through the tester gate before starting login. Allow the browser to reach the loopback listener when prompted. Grants expire after ten minutes. The Studio download pins staging.
-- production reserves https://destina3d.com/mcp and requires a dedicated externally issued DESTINA3D_TOKEN. Leave disabled until production OAuth and domain cutover are ready. Arbitrary endpoints are rejected.
+## Environments and maintenance
 
-To refresh the app's staging download, run the following from a reviewed Connect checkout and commit the resulting file with the app release.
+One client selects one origin. Use the same mode for every command. The default is staging. DESTINA3D_MODE=local selects localhost port 3000. Production is reserved for a separately configured OAuth client with DESTINA3D_MODE=production and DESTINA3D_TOKEN in a secure environment. Browser login is unavailable there. Never copy a test session into production. Change the default only after production authorization and submission support are tested.
+
+Run node --test to check the bridge. To refresh the platform's pinned staging download from a reviewed checkout, run
 
 ```sh
 sed 's/^const pinnedMode = null;$/const pinnedMode = "staging";/' destina3d-connect.mjs > ../destina3d/vendor/destina3d-connect.mjs
-grep -q '^const pinnedMode = "staging";$' ../destina3d/vendor/destina3d-connect.mjs
 ```
 
-On staging, create a creator profile first. Download the staging client from Studio → Connections and run login. Select the optional submission permission during approval. Reconnect the assistant, provide your hosted HTTPS Play URL and ask it to prepare a listing. Review every field and confirm your rights and evidence before submitting. A pending submission awaits editorial approval. Use Studio history after the ten-minute session ends. Connect sends listing text, not game builds.
+Disconnect in Studio to revoke access. The logout command removes the selected session from this computer. Keep ~/.destina3d-connect private.

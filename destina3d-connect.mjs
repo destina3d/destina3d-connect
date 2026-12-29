@@ -7,10 +7,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 const pinnedMode = null;
-const mode =
-  pinnedMode ??
-  process.env.DESTINA3D_MODE ??
-  (process.env.DESTINA3D_MCP_URL ? "production" : "local");
+const mode = pinnedMode ?? process.env.DESTINA3D_MODE ?? "staging";
 const origins = {
   local: "http://localhost:3000",
   staging: "https://staging.destina3d.com",
@@ -82,14 +79,16 @@ async function login() {
       );
       await rename(temp, session);
       res.writeHead(204, { Connection: "close" }).end();
-      console.log("Connected. Reconnect your assistant to see the tools you approved.");
+      console.log("Connected. Run tools to see approved actions.");
     } catch {
       res.writeHead(400).end();
       if (!server.listening) process.exitCode = 1;
     }
   });
   server.listen(0, "127.0.0.1", () => {
-    console.log("Open this link in your signed-in browser within 3 minutes:");
+    console.log(
+      "Open this link on this computer within 3 minutes. Sign in and enable submissions for a new game:",
+    );
     console.log(
       studio +
         "/studio?tab=connections#pair=" +
@@ -171,6 +170,35 @@ async function serve() {
   }
 }
 switch (process.argv[2]) {
+  case "tools":
+  case "call": {
+    try {
+      const request = { jsonrpc: "2.0", id: 1, method: "tools/list" };
+      if (process.argv[2] === "call") {
+        if (!process.argv[3] || process.stdin.isTTY) throw Error();
+        let input = "";
+        process.stdin.setEncoding("utf8");
+        for await (const chunk of process.stdin) {
+          input += chunk;
+          if (input.length > 65536) throw Error();
+        }
+        request.method = "tools/call";
+        request.params = {
+          name: process.argv[3],
+          arguments: JSON.parse(input),
+        };
+      }
+      const reply = await forward(request);
+      console.log(JSON.stringify(reply));
+      if (!reply?.result || reply.result.isError) process.exitCode = 1;
+    } catch {
+      console.error(
+        "Check JSON input and access. Run login if expired. Check status before retrying a submission.",
+      );
+      process.exitCode = 1;
+    }
+    break;
+  }
   case "login":
     await login();
     break;
@@ -185,6 +213,6 @@ switch (process.argv[2]) {
     await serve();
     break;
   default:
-    console.error("destina3d-connect [login|stdio|logout]");
+    console.error("destina3d-connect [login|tools|call NAME|stdio|logout]");
     process.exitCode = 1;
 }

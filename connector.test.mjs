@@ -74,3 +74,50 @@ test("reject insecure remote targets and keep secrets out of errors", () => {
   assert.equal(JSON.parse(result.stdout).error.code, -32000);
   assert.doesNotMatch(result.stdout + result.stderr, /test-secret/);
 });
+
+test("repo login defaults to staging", async (t) => {
+  const cli = spawn(process.execPath, [script, "login"], { env: {} });
+  t.after(() => cli.kill());
+  const lines = createInterface({ input: cli.stdout })[Symbol.asyncIterator]();
+  await lines.next();
+  assert.match(
+    (await lines.next()).value,
+    /^https:\/\/staging\.destina3d\.com\/studio\?tab=connections#pair=/,
+  );
+});
+
+test("direct commands send scoped JSON-RPC without printing credentials", () => {
+  for (const command of [["tools"], ["call", "resolve_game"]]) {
+    const mock = `globalThis.fetch = async (url, opts) => {
+      const req = JSON.parse(opts.body);
+      if (url.href !== "https://destina3d.com/mcp" || opts.headers.Authorization !== "Bearer private-token") throw Error();
+      return Response.json({result:req});
+    }`;
+    const result = spawnSync(
+      process.execPath,
+      [
+        "--import",
+        "data:text/javascript," + encodeURIComponent(mock),
+        script,
+        ...command,
+      ],
+      {
+        env: { DESTINA3D_MODE: "production", DESTINA3D_TOKEN: "private-token" },
+        input: '{"slug":"example"}',
+        encoding: "utf8",
+      },
+    );
+    assert.equal(result.status, 0);
+    assert.doesNotMatch(result.stdout + result.stderr, /private-token/);
+    const rpc = JSON.parse(result.stdout).result;
+    assert.equal(
+      rpc.method,
+      command.length === 1 ? "tools/list" : "tools/call",
+    );
+    if (command.length > 1)
+      assert.deepEqual(rpc.params, {
+        name: command[1],
+        arguments: { slug: "example" },
+      });
+  }
+});

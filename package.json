@@ -3,8 +3,19 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "bin": { "destina3d-connect": "./destina3d-connect.mjs" },
-  "engines": { "node": ">=22" },
-  "scripts": { "test": "node --test" },
-  "files": ["destina3d-connect.mjs"]
+  "bin": {
+    "destina3d-connect": "./destina3d-connect.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "files": [
+    "destina3d-connect.mjs"
+  ],
+  "devDependencies": {
+    "sharp": "0.35.6"
+  }
 }
